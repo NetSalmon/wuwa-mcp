@@ -33,13 +33,13 @@ pub fn list_tools() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "configure_io",
-            description: "Switch active FrameSource (window/image/video/frames) or InputSink (post_message/send_input/linux_xdotool/mock).",
+            description: "Switch active FrameSource (window/image/video/frames) or InputSink (post_message/send_input/linux_xdotool/mock). `auto_window` leaves the source unattached when no game window exists instead of failing.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "source": {
                         "type": "string",
-                        "enum": ["auto_window", "win32_print_window", "win32_bitblt", "linux_x11", "image_file", "frame_sequence", "video_pipe"]
+                        "enum": ["auto_window", "win32_print_window", "win32_bitblt", "win32_screen", "linux_x11", "image_file", "frame_sequence", "video_pipe"]
                     },
                     "sink": {
                         "type": "string",
@@ -661,7 +661,7 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                 })
             }
             #[cfg(windows)]
-            "auto_window" | "win32_print_window" | "win32_bitblt" => {
+            "auto_window" | "win32_print_window" | "win32_bitblt" | "win32_screen" => {
                 use wuwa_platform::windows::{WindowsCaptureSource, capture::CaptureMethod};
                 let win = if let Some(id) = args.get("window_id").and_then(Value::as_u64) {
                     wuwa_platform::list_windows(None)
@@ -672,12 +672,20 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                 };
                 match win {
                     Some(w) => {
-                        let method = if src_kind == "win32_bitblt" {
-                            CaptureMethod::BitBlt
-                        } else {
-                            CaptureMethod::PrintWindowRenderFull
+                        let method = match src_kind {
+                            "win32_bitblt" => CaptureMethod::BitBlt,
+                            "win32_screen" => CaptureMethod::ScreenRegion,
+                            "win32_print_window" => CaptureMethod::PrintWindowRenderFull,
+                            // auto_window picks the best backend per frame.
+                            _ => CaptureMethod::Auto,
                         };
                         Ok(Arc::new(WindowsCaptureSource::new(w.id, w.title, method)))
+                    }
+                    // `auto_window` states an intent, not a requirement: the game may simply
+                    // be closed yet, so fall back to the unattached source and report it
+                    // through get_status instead of failing the call.
+                    None if src_kind == "auto_window" => {
+                        Ok(Arc::new(crate::state::UnattachedSource))
                     }
                     None => Err("target window not found".into()),
                 }

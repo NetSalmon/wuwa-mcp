@@ -10,7 +10,8 @@ use wuwa_vision::{NoopOcrEngine, OcrEngine, TemplateRegistry, TesseractCliOcr};
 use crate::config::{HotkeyConfig, ServerConfig};
 
 /// Placeholder source used when no window/image/video is attached yet.
-struct UnattachedSource;
+#[derive(Default)]
+pub struct UnattachedSource;
 
 impl FrameSource for UnattachedSource {
     fn metadata(&self) -> Result<SourceMetadata> {
@@ -141,7 +142,7 @@ fn select_initial_io(
             let method = if cfg.prefer_bitblt {
                 CaptureMethod::BitBlt
             } else {
-                CaptureMethod::PrintWindowRenderFull
+                CaptureMethod::Auto
             };
             let src: Arc<dyn FrameSource> =
                 Arc::new(WindowsCaptureSource::new(win.id, &win.title, method));

@@ -193,8 +193,13 @@ impl InputSink for PostMessageInputSink {
             }
             InputEvent::MouseWheel { pos, delta } => {
                 let (x, y) = self.client_point(*pos)?;
-                let wp = (((*delta * 120) as i16 as u16 as usize) << 16) as usize;
-                self.post(WM_MOUSEWHEEL, WPARAM(wp), pack_lparam(x, y))
+                let wp = ((*delta * 120) as i16 as u16 as usize) << 16;
+                // WM_MOUSEWHEEL carries screen coordinates, unlike the other mouse messages.
+                let mut screen_pt = POINT { x, y };
+                unsafe {
+                    let _ = ClientToScreen(self.hwnd(), &mut screen_pt);
+                }
+                self.post(WM_MOUSEWHEEL, WPARAM(wp), pack_lparam(screen_pt.x, screen_pt.y))
             }
             InputEvent::KeyDown { key } => {
                 let vk = to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;

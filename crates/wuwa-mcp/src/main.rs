@@ -15,6 +15,10 @@ use crate::state::AppState;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    // Must precede any window/GDI/send-input call so measurements stay in
+    // physical pixels on DPI-scaled displays.
+    wuwa_platform::init_dpi_awareness();
+
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .with_writer(std::io::stderr)

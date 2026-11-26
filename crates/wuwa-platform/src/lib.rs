@@ -35,6 +35,34 @@ pub struct WindowInfo {
 pub const WUWA_PROCESS_NAME: &str = "Client-Win64-Shipping.exe";
 pub const WUWA_WINDOW_CLASS: &str = "UnrealWindow";
 
+/// Opt this process into per-monitor DPI awareness.
+///
+/// Must run before the first window/GDI call. Without it Windows virtualizes
+/// `GetClientRect`, `PrintWindow`, `ClientToScreen`, and `SendInput` into
+/// logical units on a scaled display (150% here), so a capture takes only the
+/// top-left 1/1.5 of the window and every normalized click lands short of its
+/// target. The game renders in physical pixels, so we must measure and capture
+/// in physical pixels too.
+#[cfg(windows)]
+pub fn init_dpi_awareness() {
+    // `::windows` — the sibling `windows` backend module shadows the crate name.
+    use ::windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+    };
+    unsafe {
+        // Fails only on Windows < 10 1703, where measurement stays virtualized;
+        // surface that rather than silently cropping captures.
+        if let Err(err) =
+            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        {
+            tracing::warn!(%err, "per-monitor DPI awareness unavailable; coordinates may scale");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn init_dpi_awareness() {}
+
 /// Lists matching windows on the current OS.
 pub fn list_windows(filter: Option<&str>) -> Vec<WindowInfo> {
     #[cfg(windows)]
