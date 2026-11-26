@@ -72,7 +72,9 @@ impl Frame {
                 self.data[idx],
                 self.data[idx + 3],
             ]),
-            PixelFormat::Rgb8 => Some([self.data[idx], self.data[idx + 1], self.data[idx + 2], 255]),
+            PixelFormat::Rgb8 => {
+                Some([self.data[idx], self.data[idx + 1], self.data[idx + 2], 255])
+            }
             PixelFormat::Luma8 => {
                 let v = self.data[idx];
                 Some([v, v, v, 255])

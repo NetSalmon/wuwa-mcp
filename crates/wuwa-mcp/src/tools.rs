@@ -5,9 +5,7 @@ use base64::Engine;
 use image::imageops::FilterType;
 use image::{ImageBuffer, ImageFormat, Rgba};
 use serde_json::{Value, json};
-use wuwa_io::{
-    FrameSource, InputEvent, InputSink, KeyCode, MouseButton, NormPoint, NormRect,
-};
+use wuwa_io::{FrameSource, InputEvent, InputSink, KeyCode, MouseButton, NormPoint, NormRect};
 use wuwa_platform::media::{FrameSequenceSource, ImageFileSource, VideoPipeSource};
 use wuwa_vision::{find_template, sample_region_color};
 
@@ -384,7 +382,10 @@ pub fn call_tool(state: &AppState, name: &str, args: &Value) -> Value {
                 return tool_err("missing from_x/from_y/to_x/to_y");
             };
             let button = parse_button(args.get("button").and_then(Value::as_str));
-            let duration_ms = args.get("duration_ms").and_then(Value::as_u64).unwrap_or(250);
+            let duration_ms = args
+                .get("duration_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(250);
             match state.send_input(&InputEvent::MouseDrag {
                 from: NormPoint::new(fx as f32, fy as f32),
                 to: NormPoint::new(tx as f32, ty as f32),
@@ -459,7 +460,8 @@ fn handle_capture_frame(state: &AppState, args: &Value) -> Value {
     let seq = frame.sequence;
     state.pool.release(frame.data);
 
-    let mut img: ImageBuffer<Rgba<u8>, Vec<u8>> = match ImageBuffer::from_raw(crop_w, crop_h, rgba) {
+    let mut img: ImageBuffer<Rgba<u8>, Vec<u8>> = match ImageBuffer::from_raw(crop_w, crop_h, rgba)
+    {
         Some(i) => i,
         None => return tool_err("failed to construct image buffer"),
     };
@@ -581,11 +583,13 @@ fn handle_game_action(state: &AppState, args: &Value) -> Value {
 
     if action == "skip_dialog" {
         let mut clicked = Vec::new();
-        for tmpl_name in ["skip_dialog_check", "skip_quest_confirm_new", "skip_quest_confirm"] {
-            let res = handle_find_template(
-                state,
-                &json!({ "name": tmpl_name, "min_confidence": 0.78 }),
-            );
+        for tmpl_name in [
+            "skip_dialog_check",
+            "skip_quest_confirm_new",
+            "skip_quest_confirm",
+        ] {
+            let res =
+                handle_find_template(state, &json!({ "name": tmpl_name, "min_confidence": 0.78 }));
             if let Some(text) = res
                 .get("content")
                 .and_then(|c| c.get(0))
@@ -725,7 +729,9 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                     .and_then(Value::as_u64)
                     .or_else(|| wuwa_platform::find_wuwa_window().map(|w| w.id));
                 match wid {
-                    Some(id) if sink_kind == "win32_send_input" => Ok(Arc::new(SendInputSink::new(id))),
+                    Some(id) if sink_kind == "win32_send_input" => {
+                        Ok(Arc::new(SendInputSink::new(id)))
+                    }
                     Some(id) => Ok(Arc::new(PostMessageInputSink::new(id))),
                     None => Err("target window not found".into()),
                 }

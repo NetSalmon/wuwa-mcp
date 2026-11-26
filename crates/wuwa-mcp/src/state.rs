@@ -17,7 +17,8 @@ impl FrameSource for UnattachedSource {
     fn metadata(&self) -> Result<SourceMetadata> {
         Ok(SourceMetadata {
             backend_name: "unattached".into(),
-            description: "no frame source attached; call configure_io or launch Wuthering Waves".into(),
+            description: "no frame source attached; call configure_io or launch Wuthering Waves"
+                .into(),
             width: 0,
             height: 0,
             capabilities: SourceCapabilities {
@@ -75,7 +76,10 @@ impl AppState {
     }
 
     pub fn current_source(&self) -> Arc<dyn FrameSource> {
-        self.source.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.source
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn current_sink(&self) -> Arc<dyn InputSink> {
@@ -136,8 +140,7 @@ fn select_initial_io(
     {
         if let Some(win) = wuwa_platform::find_wuwa_window() {
             use wuwa_platform::windows::{
-                PostMessageInputSink, SendInputSink, WindowsCaptureSource,
-                capture::CaptureMethod,
+                PostMessageInputSink, SendInputSink, WindowsCaptureSource, capture::CaptureMethod,
             };
             let method = if cfg.prefer_bitblt {
                 CaptureMethod::BitBlt
@@ -159,8 +162,7 @@ fn select_initial_io(
     {
         if let Some(win) = wuwa_platform::find_wuwa_window() {
             use wuwa_platform::linux::{LinuxCaptureSource, LinuxInputSink};
-            let src: Arc<dyn FrameSource> =
-                Arc::new(LinuxCaptureSource::new(win.id, &win.title));
+            let src: Arc<dyn FrameSource> = Arc::new(LinuxCaptureSource::new(win.id, &win.title));
             let sink: Arc<dyn InputSink> = Arc::new(LinuxInputSink::new(win.id));
             return (src, sink);
         }

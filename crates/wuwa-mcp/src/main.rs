@@ -56,7 +56,12 @@ async fn main() {
     }
 }
 
-async fn dispatch(state: &Arc<AppState>, id: Value, method: &str, params: &Value) -> JsonRpcResponse {
+async fn dispatch(
+    state: &Arc<AppState>,
+    id: Value,
+    method: &str,
+    params: &Value,
+) -> JsonRpcResponse {
     match method {
         "initialize" => JsonRpcResponse::ok(
             id,
@@ -79,19 +84,27 @@ async fn dispatch(state: &Arc<AppState>, id: Value, method: &str, params: &Value
             }),
         ),
         "tools/call" => {
-            let Some(tool_name) = params.get("name").and_then(Value::as_str).map(str::to_string) else {
+            let Some(tool_name) = params
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+            else {
                 return JsonRpcResponse::err(id, -32602, "missing tool name");
             };
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let st = state.clone();
-            let result = tokio::task::spawn_blocking(move || tools::call_tool(&st, &tool_name, &args))
-                .await
-                .unwrap_or_else(|e| {
-                    json!({
-                        "isError": true,
-                        "content": [{ "type": "text", "text": format!("worker panic: {e}") }]
-                    })
-                });
+            let result =
+                tokio::task::spawn_blocking(move || tools::call_tool(&st, &tool_name, &args))
+                    .await
+                    .unwrap_or_else(|e| {
+                        json!({
+                            "isError": true,
+                            "content": [{ "type": "text", "text": format!("worker panic: {e}") }]
+                        })
+                    });
             JsonRpcResponse::ok(id, result)
         }
         _ => JsonRpcResponse::err(id, -32601, format!("method not found: {method}")),

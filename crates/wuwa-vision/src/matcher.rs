@@ -33,10 +33,7 @@ pub fn find_template(
     search_region: Option<NormRect>,
     min_confidence: f32,
 ) -> Option<MatchResult> {
-    if tmpl.width == 0
-        || tmpl.height == 0
-        || tmpl.width > frame.width
-        || tmpl.height > frame.height
+    if tmpl.width == 0 || tmpl.height == 0 || tmpl.width > frame.width || tmpl.height > frame.height
     {
         return None;
     }
@@ -196,7 +193,8 @@ pub fn sample_region_color(frame: &Frame, region: NormRect) -> RegionColorStats 
     let avg_r = (r_sum / count) as u8;
     let avg_g = (g_sum / count) as u8;
     let avg_b = (b_sum / count) as u8;
-    let avg_luma = ((77u32 * avg_r as u32 + 150u32 * avg_g as u32 + 29u32 * avg_b as u32) >> 8) as u8;
+    let avg_luma =
+        ((77u32 * avg_r as u32 + 150u32 * avg_g as u32 + 29u32 * avg_b as u32) >> 8) as u8;
 
     RegionColorStats {
         avg_r,

@@ -161,7 +161,11 @@ impl TemplateRegistry {
         target_w: u32,
         target_h: u32,
     ) -> Result<DecodedTemplate> {
-        let key = (entry.path.to_string_lossy().into_owned(), target_w, target_h);
+        let key = (
+            entry.path.to_string_lossy().into_owned(),
+            target_w,
+            target_h,
+        );
         if let Some(hit) = self
             .cache
             .lock()

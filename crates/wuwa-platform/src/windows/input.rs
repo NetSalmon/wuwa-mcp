@@ -11,8 +11,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, MapVirtualKeyW,
     SendInput, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F1, VK_F2, VK_F3, VK_F4,
     VK_F5, VK_F6, VK_F7, VK_F8, VK_F9, VK_F10, VK_F11, VK_F12, VK_LCONTROL, VK_LEFT, VK_LMENU,
-    VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+    VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_SHIFT, VK_SPACE,
+    VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
@@ -131,7 +131,9 @@ impl InputSink for PostMessageInputSink {
                     MouseButton::Right => (WM_RBUTTONDOWN, 0x0002),
                     MouseButton::Middle => (WM_MBUTTONDOWN, 0x0010),
                     MouseButton::X1 | MouseButton::X2 => {
-                        return Err(IoError::Unsupported("X1/X2 not supported in PostMessage".into()));
+                        return Err(IoError::Unsupported(
+                            "X1/X2 not supported in PostMessage".into(),
+                        ));
                     }
                 };
                 self.post(WM_MOUSEMOVE, WPARAM(0), pack_lparam(x, y))?;
@@ -144,7 +146,9 @@ impl InputSink for PostMessageInputSink {
                     MouseButton::Right => WM_RBUTTONUP,
                     MouseButton::Middle => WM_MBUTTONUP,
                     MouseButton::X1 | MouseButton::X2 => {
-                        return Err(IoError::Unsupported("X1/X2 not supported in PostMessage".into()));
+                        return Err(IoError::Unsupported(
+                            "X1/X2 not supported in PostMessage".into(),
+                        ));
                     }
                 };
                 self.post(msg, WPARAM(0), pack_lparam(x, y))
@@ -179,10 +183,8 @@ impl InputSink for PostMessageInputSink {
                 let steps = (*duration_ms / 16).clamp(4, 30);
                 for i in 1..=steps {
                     let t = i as f32 / steps as f32;
-                    let p = NormPoint::new(
-                        from.x + (to.x - from.x) * t,
-                        from.y + (to.y - from.y) * t,
-                    );
+                    let p =
+                        NormPoint::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
                     self.send_event(&InputEvent::MouseMove { pos: p })?;
                     thread::sleep(Duration::from_millis((*duration_ms / steps).max(1)));
                 }
@@ -199,16 +201,22 @@ impl InputSink for PostMessageInputSink {
                 unsafe {
                     let _ = ClientToScreen(self.hwnd(), &mut screen_pt);
                 }
-                self.post(WM_MOUSEWHEEL, WPARAM(wp), pack_lparam(screen_pt.x, screen_pt.y))
+                self.post(
+                    WM_MOUSEWHEEL,
+                    WPARAM(wp),
+                    pack_lparam(screen_pt.x, screen_pt.y),
+                )
             }
             InputEvent::KeyDown { key } => {
-                let vk = to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
+                let vk =
+                    to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };
                 let lp = (1usize) | ((scan as usize) << 16);
                 self.post(WM_KEYDOWN, WPARAM(vk as usize), LPARAM(lp as isize))
             }
             InputEvent::KeyUp { key } => {
-                let vk = to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
+                let vk =
+                    to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };
                 let lp = (1usize) | ((scan as usize) << 16) | (1usize << 30) | (1usize << 31);
                 self.post(WM_KEYUP, WPARAM(vk as usize), LPARAM(lp as isize))
@@ -292,7 +300,9 @@ impl InputSink for SendInputSink {
                             dx,
                             dy,
                             mouseData: 0,
-                            dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                            dwFlags: MOUSEEVENTF_MOVE
+                                | MOUSEEVENTF_ABSOLUTE
+                                | MOUSEEVENTF_VIRTUALDESK,
                             time: 0,
                             dwExtraInfo: 0,
                         },
@@ -384,10 +394,8 @@ impl InputSink for SendInputSink {
                 let steps = (*duration_ms / 16).clamp(4, 30);
                 for i in 1..=steps {
                     let t = i as f32 / steps as f32;
-                    let p = NormPoint::new(
-                        from.x + (to.x - from.x) * t,
-                        from.y + (to.y - from.y) * t,
-                    );
+                    let p =
+                        NormPoint::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
                     self.send_event(&InputEvent::MouseMove { pos: p })?;
                     thread::sleep(Duration::from_millis((*duration_ms / steps).max(1)));
                 }
@@ -416,7 +424,8 @@ impl InputSink for SendInputSink {
                 })
             }
             InputEvent::KeyDown { key } => {
-                let vk = to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
+                let vk =
+                    to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
                 self.send_one(INPUT {
                     r#type: INPUT_KEYBOARD,
@@ -432,7 +441,8 @@ impl InputSink for SendInputSink {
                 })
             }
             InputEvent::KeyUp { key } => {
-                let vk = to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
+                let vk =
+                    to_vk(key).ok_or_else(|| IoError::InvalidArgument("unsupported key".into()))?;
                 let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
                 self.send_one(INPUT {
                     r#type: INPUT_KEYBOARD,

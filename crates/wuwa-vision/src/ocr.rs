@@ -73,8 +73,11 @@ impl OcrEngine for TesseractCliOcr {
                 .ok_or_else(|| VisionError::Ocr("failed to build image buffer".into()))?;
 
         let mut png_bytes = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
-            .map_err(|e| VisionError::Ocr(format!("PNG encode error: {e}")))?;
+        img.write_to(
+            &mut std::io::Cursor::new(&mut png_bytes),
+            image::ImageFormat::Png,
+        )
+        .map_err(|e| VisionError::Ocr(format!("PNG encode error: {e}")))?;
 
         let mut child = Command::new("tesseract")
             .args(["stdin", "stdout", "-l", &self.lang, "--psm", "6"])
@@ -89,7 +92,9 @@ impl OcrEngine for TesseractCliOcr {
         }
         let out = child.wait_with_output()?;
         if !out.status.success() {
-            return Err(VisionError::Ocr("tesseract exited with non-zero status".into()));
+            return Err(VisionError::Ocr(
+                "tesseract exited with non-zero status".into(),
+            ));
         }
 
         let full_text = String::from_utf8_lossy(&out.stdout).trim().to_string();

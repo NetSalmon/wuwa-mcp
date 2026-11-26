@@ -35,7 +35,9 @@ impl FrameSource for LinuxCaptureSource {
         let win = list_windows(None)
             .into_iter()
             .find(|w| w.id == self.window_id)
-            .ok_or_else(|| IoError::NotFound(format!("X11 window 0x{:x} not found", self.window_id)))?;
+            .ok_or_else(|| {
+                IoError::NotFound(format!("X11 window 0x{:x} not found", self.window_id))
+            })?;
         Ok(SourceMetadata {
             backend_name: "linux_x11_import".into(),
             description: self.title.clone(),

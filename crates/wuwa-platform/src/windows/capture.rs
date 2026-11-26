@@ -141,7 +141,9 @@ impl FrameSource for WindowsCaptureSource {
             let rect = hwnd_client_rect(hwnd)
                 .ok_or_else(|| IoError::NotFound("target window closed or invalid".into()))?;
             if rect.width == 0 || rect.height == 0 {
-                return Err(IoError::NotReady("target window has zero client area".into()));
+                return Err(IoError::NotReady(
+                    "target window has zero client area".into(),
+                ));
             }
 
             let mut last_error: Option<IoError> = None;
@@ -161,9 +163,8 @@ impl FrameSource for WindowsCaptureSource {
                 }
             }
 
-            Err(last_error.unwrap_or_else(|| {
-                IoError::CaptureFailed("no capture backend available".into())
-            }))
+            Err(last_error
+                .unwrap_or_else(|| IoError::CaptureFailed("no capture backend available".into())))
         }
     }
 }
@@ -194,7 +195,9 @@ unsafe fn capture_once(
         if hbm.is_invalid() {
             let _ = DeleteDC(hdc_mem);
             ReleaseDC(hwnd, hdc_win);
-            return Err(IoError::CaptureFailed("CreateCompatibleBitmap failed".into()));
+            return Err(IoError::CaptureFailed(
+                "CreateCompatibleBitmap failed".into(),
+            ));
         }
 
         let old_obj = SelectObject(hdc_mem, hbm);

@@ -1,8 +1,6 @@
 use std::process::Command;
 
-use wuwa_io::{
-    InputEvent, InputSink, IoError, KeyCode, MouseButton, Result, SinkCapabilities,
-};
+use wuwa_io::{InputEvent, InputSink, IoError, KeyCode, MouseButton, Result, SinkCapabilities};
 
 use super::window::list_windows;
 

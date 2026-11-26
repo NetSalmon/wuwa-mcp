@@ -76,8 +76,9 @@ impl FrameSource for ImageFileSource {
     }
 
     fn refresh(&self) -> Result<()> {
-        let img = image::open(&self.path)
-            .map_err(|e| IoError::CaptureFailed(format!("failed to open {}: {e}", self.path.display())))?;
+        let img = image::open(&self.path).map_err(|e| {
+            IoError::CaptureFailed(format!("failed to open {}: {e}", self.path.display()))
+        })?;
         let rgba = img.to_rgba8();
         let (width, height) = rgba.dimensions();
         let frame = Frame {
@@ -110,9 +111,9 @@ impl FrameSequenceSource {
         let mut files: Vec<PathBuf> = fs::read_dir(&dir_path)?
             .filter_map(|e| e.ok().map(|x| x.path()))
             .filter(|p| {
-                p.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg"))
+                p.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
+                    matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")
+                })
             })
             .collect();
         files.sort();
@@ -162,8 +163,9 @@ impl FrameSource for FrameSequenceSource {
         };
 
         let path = &self.files[actual_idx];
-        let img = image::open(path)
-            .map_err(|e| IoError::CaptureFailed(format!("failed to decode {}: {e}", path.display())))?;
+        let img = image::open(path).map_err(|e| {
+            IoError::CaptureFailed(format!("failed to decode {}: {e}", path.display()))
+        })?;
         let rgba = img.to_rgba8();
         let (width, height) = rgba.dimensions();
         let raw = rgba.into_raw();

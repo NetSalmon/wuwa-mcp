@@ -52,8 +52,7 @@ pub fn init_dpi_awareness() {
     unsafe {
         // Fails only on Windows < 10 1703, where measurement stays virtualized;
         // surface that rather than silently cropping captures.
-        if let Err(err) =
-            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        if let Err(err) = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
         {
             tracing::warn!(%err, "per-monitor DPI awareness unavailable; coordinates may scale");
         }
