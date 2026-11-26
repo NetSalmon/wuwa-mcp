@@ -4,6 +4,7 @@ members = [
     "crates/wuwa-io",
     "crates/wuwa-platform",
     "crates/wuwa-vision",
+    "crates/wuwa-combat",
     "crates/wuwa-mcp",
 ]
 

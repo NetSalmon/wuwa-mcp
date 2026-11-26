@@ -64,3 +64,21 @@ jobs:
 
       - name: Build
         run: cargo build --workspace --release
+
+  arm64-linux-build:
+    name: check (ARM64 Linux, advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+
+      - name: Cache cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check aarch64-unknown-linux-gnu
+        run: cargo check --workspace --target aarch64-unknown-linux-gnu

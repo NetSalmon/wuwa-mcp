@@ -5,7 +5,9 @@ use base64::Engine;
 use image::imageops::FilterType;
 use image::{ImageBuffer, ImageFormat, Rgba};
 use serde_json::{Value, json};
+use wuwa_combat::CombatProfile;
 use wuwa_io::{FrameSource, InputEvent, InputSink, KeyCode, MouseButton, NormPoint, NormRect};
+use wuwa_platform::dual::{NetworkStreamSource, RemoteSoftLinkSink, RemoteSoftLinkSource};
 use wuwa_platform::media::{FrameSequenceSource, ImageFileSource, VideoPipeSource};
 use wuwa_vision::{find_template, sample_region_color};
 
@@ -37,14 +39,30 @@ pub fn list_tools() -> Vec<ToolDefinition> {
                 "properties": {
                     "source": {
                         "type": "string",
-                        "enum": ["auto_window", "win32_print_window", "win32_bitblt", "win32_screen", "linux_x11", "image_file", "frame_sequence", "video_pipe"]
+                        "enum": [
+                            "auto_window", "remote_desktop_window",
+                            "win32_print_window", "win32_bitblt", "win32_screen",
+                            "linux_x11", "linux_v4l2",
+                            "network_stream", "remote_soft_link",
+                            "image_file", "frame_sequence", "video_pipe"
+                        ]
                     },
                     "sink": {
                         "type": "string",
-                        "enum": ["auto_window", "win32_post_message", "win32_send_input", "linux_xdotool", "mock"]
+                        "enum": [
+                            "auto_window", "remote_desktop_window",
+                            "win32_post_message", "win32_send_input",
+                            "linux_xdotool", "linux_usb_hid_gadget",
+                            "remote_soft_link", "mock"
+                        ]
                     },
                     "window_id": { "type": "integer", "description": "Optional target window ID from list_windows" },
-                    "path": { "type": "string", "description": "File or directory path for image_file / frame_sequence / video_pipe" },
+                    "path": { "type": "string", "description": "File/dir/device/URL for image_file / frame_sequence / video_pipe / linux_v4l2 / network_stream" },
+                    "addr": { "type": "string", "description": "Host:port for remote_soft_link (e.g. 192.168.1.50:9800)" },
+                    "kbd_device": { "type": "string", "description": "USB HID keyboard gadget path (default /dev/hidg0)" },
+                    "mouse_device": { "type": "string", "description": "USB HID mouse gadget path (default /dev/hidg1)" },
+                    "absolute_mouse": { "type": "boolean", "default": true, "description": "Use absolute HID mouse reports for linux_usb_hid_gadget" },
+                    "fps": { "type": "integer", "default": 60, "description": "Capture FPS for linux_v4l2" },
                     "width": { "type": "integer", "description": "Video width (default 1920)" },
                     "height": { "type": "integer", "description": "Video height (default 1080)" }
                 }
@@ -238,6 +256,46 @@ pub fn list_tools() -> Vec<ToolDefinition> {
             name: "get_mock_events",
             description: "Return recent recorded input events when using the mock InputSink.",
             input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolDefinition {
+            name: "combat_start",
+            description: "Start background auto-combat rotation using active FrameSource and InputSink.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "profile": {
+                        "type": "string",
+                        "enum": ["balanced", "quick_swap", "hypercarry"],
+                        "default": "balanced"
+                    },
+                    "duration_secs": { "type": "integer", "description": "Optional max duration in seconds" },
+                    "stop_when_out_of_combat": { "type": "boolean", "default": false }
+                }
+            }),
+        },
+        ToolDefinition {
+            name: "combat_stop",
+            description: "Stop the running auto-combat loop immediately.",
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolDefinition {
+            name: "combat_status",
+            description: "Get live status and telemetry from the auto-combat engine.",
+            input_schema: json!({ "type": "object", "properties": {} }),
+        },
+        ToolDefinition {
+            name: "combat_step",
+            description: "Execute a single auto-combat decision tick.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "profile": {
+                        "type": "string",
+                        "enum": ["balanced", "quick_swap", "hypercarry"],
+                        "default": "balanced"
+                    }
+                }
+            }),
         },
     ]
 }
@@ -434,6 +492,53 @@ pub fn call_tool(state: &AppState, name: &str, args: &Value) -> Value {
         "get_mock_events" => {
             let events = state.mock_sink.recent_events();
             text_ok(json!({ "count": events.len(), "events": events }))
+        }
+        "combat_start" => {
+            let profile_name = args
+                .get("profile")
+                .and_then(Value::as_str)
+                .unwrap_or("balanced");
+            let Some(mut profile) = CombatProfile::from_name(profile_name) else {
+                return tool_err(format!("unknown combat profile: {profile_name}"));
+            };
+            profile.skill_key = "e".into();
+            profile.dodge_key = state.hotkeys.dodge.clone();
+            if let Some(stop_ooc) = args.get("stop_when_out_of_combat").and_then(Value::as_bool) {
+                profile.stop_when_out_of_combat = stop_ooc;
+            }
+            let max_dur = args.get("duration_secs").and_then(Value::as_u64);
+            state.combat.start(
+                state.current_source(),
+                state.current_sink(),
+                state.pool.clone(),
+                state.templates.clone(),
+                profile,
+                max_dur,
+            );
+            text_ok(json!({ "status": state.combat.status() }))
+        }
+        "combat_stop" => {
+            state.combat.stop();
+            text_ok(json!({ "status": state.combat.status() }))
+        }
+        "combat_status" => text_ok(json!({ "status": state.combat.status() })),
+        "combat_step" => {
+            let profile_name = args
+                .get("profile")
+                .and_then(Value::as_str)
+                .unwrap_or("balanced");
+            let Some(mut profile) = CombatProfile::from_name(profile_name) else {
+                return tool_err(format!("unknown combat profile: {profile_name}"));
+            };
+            profile.dodge_key = state.hotkeys.dodge.clone();
+            let res = state.combat.step_once(
+                state.current_source().as_ref(),
+                state.current_sink().as_ref(),
+                &state.pool,
+                &state.templates,
+                &profile,
+            );
+            text_ok(json!(res))
         }
         _ => tool_err(format!("unknown tool: {name}")),
     }
@@ -664,13 +769,56 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                         .map_err(|e| e.to_string())
                 })
             }
+            "network_stream" => {
+                let url = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "missing path (stream URL)".to_string());
+                let w = args.get("width").and_then(Value::as_u64).unwrap_or(1920) as u32;
+                let h = args.get("height").and_then(Value::as_u64).unwrap_or(1080) as u32;
+                url.and_then(|u| {
+                    NetworkStreamSource::new(u, w, h)
+                        .map(|s| Arc::new(s) as Arc<dyn FrameSource>)
+                        .map_err(|e| e.to_string())
+                })
+            }
+            "remote_soft_link" => {
+                let addr = args
+                    .get("addr")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "missing addr (host:port)".to_string());
+                addr.and_then(|a| {
+                    RemoteSoftLinkSource::connect(a)
+                        .map(|s| Arc::new(s) as Arc<dyn FrameSource>)
+                        .map_err(|e| e.to_string())
+                })
+            }
+            #[cfg(target_os = "linux")]
+            "linux_v4l2" => {
+                let dev = args
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/dev/video0");
+                let w = args.get("width").and_then(Value::as_u64).unwrap_or(1920) as u32;
+                let h = args.get("height").and_then(Value::as_u64).unwrap_or(1080) as u32;
+                let fps = args.get("fps").and_then(Value::as_u64).unwrap_or(60) as u32;
+                wuwa_platform::linux::V4l2CaptureSource::new(dev, w, h, fps)
+                    .map(|s| Arc::new(s) as Arc<dyn FrameSource>)
+                    .map_err(|e| e.to_string())
+            }
             #[cfg(windows)]
-            "auto_window" | "win32_print_window" | "win32_bitblt" | "win32_screen" => {
+            "auto_window"
+            | "remote_desktop_window"
+            | "win32_print_window"
+            | "win32_bitblt"
+            | "win32_screen" => {
                 use wuwa_platform::windows::{WindowsCaptureSource, capture::CaptureMethod};
                 let win = if let Some(id) = args.get("window_id").and_then(Value::as_u64) {
                     wuwa_platform::list_windows(None)
                         .into_iter()
                         .find(|w| w.id == id)
+                } else if src_kind == "remote_desktop_window" {
+                    wuwa_platform::find_remote_desktop_window()
                 } else {
                     wuwa_platform::find_wuwa_window()
                 };
@@ -680,7 +828,7 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                             "win32_bitblt" => CaptureMethod::BitBlt,
                             "win32_screen" => CaptureMethod::ScreenRegion,
                             "win32_print_window" => CaptureMethod::PrintWindowRenderFull,
-                            // auto_window picks the best backend per frame.
+                            // auto_window / remote_desktop_window picks the best backend per frame.
                             _ => CaptureMethod::Auto,
                         };
                         Ok(Arc::new(WindowsCaptureSource::new(w.id, w.title, method)))
@@ -695,17 +843,22 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                 }
             }
             #[cfg(target_os = "linux")]
-            "auto_window" | "linux_x11" => {
+            "auto_window" | "remote_desktop_window" | "linux_x11" => {
                 use wuwa_platform::linux::LinuxCaptureSource;
                 let win = if let Some(id) = args.get("window_id").and_then(Value::as_u64) {
                     wuwa_platform::list_windows(None)
                         .into_iter()
                         .find(|w| w.id == id)
+                } else if src_kind == "remote_desktop_window" {
+                    wuwa_platform::find_remote_desktop_window()
                 } else {
                     wuwa_platform::find_wuwa_window()
                 };
                 match win {
                     Some(w) => Ok(Arc::new(LinuxCaptureSource::new(w.id, w.title))),
+                    None if src_kind == "auto_window" => {
+                        Ok(Arc::new(crate::state::UnattachedSource))
+                    }
                     None => Err("target window not found".into()),
                 }
             }
@@ -721,15 +874,50 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
     if let Some(sink_kind) = args.get("sink").and_then(Value::as_str) {
         let new_sink: Result<Arc<dyn InputSink>, String> = match sink_kind {
             "mock" => Ok(state.mock_sink.clone()),
+            "remote_soft_link" => {
+                let addr = args
+                    .get("addr")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "missing addr (host:port)".to_string());
+                addr.and_then(|a| {
+                    RemoteSoftLinkSink::connect(a)
+                        .map(|s| Arc::new(s) as Arc<dyn InputSink>)
+                        .map_err(|e| e.to_string())
+                })
+            }
+            #[cfg(target_os = "linux")]
+            "linux_usb_hid_gadget" => {
+                let kbd = args
+                    .get("kbd_device")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/dev/hidg0");
+                let mouse = args
+                    .get("mouse_device")
+                    .and_then(Value::as_str)
+                    .unwrap_or("/dev/hidg1");
+                let abs = args
+                    .get("absolute_mouse")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                Ok(Arc::new(wuwa_platform::linux::UsbHidGadgetSink::new(
+                    kbd, mouse, abs,
+                )))
+            }
             #[cfg(windows)]
-            "auto_window" | "win32_post_message" | "win32_send_input" => {
+            "auto_window" | "remote_desktop_window" | "win32_post_message" | "win32_send_input" => {
                 use wuwa_platform::windows::{PostMessageInputSink, SendInputSink};
-                let wid = args
-                    .get("window_id")
-                    .and_then(Value::as_u64)
-                    .or_else(|| wuwa_platform::find_wuwa_window().map(|w| w.id));
+                let wid = args.get("window_id").and_then(Value::as_u64).or_else(|| {
+                    if sink_kind == "remote_desktop_window" {
+                        wuwa_platform::find_remote_desktop_window().map(|w| w.id)
+                    } else {
+                        wuwa_platform::find_wuwa_window().map(|w| w.id)
+                    }
+                });
                 match wid {
-                    Some(id) if sink_kind == "win32_send_input" => {
+                    Some(id)
+                        if sink_kind == "win32_send_input"
+                            || sink_kind == "remote_desktop_window" =>
+                    {
                         Ok(Arc::new(SendInputSink::new(id)))
                     }
                     Some(id) => Ok(Arc::new(PostMessageInputSink::new(id))),
@@ -737,12 +925,15 @@ fn handle_configure_io(state: &AppState, args: &Value) -> Value {
                 }
             }
             #[cfg(target_os = "linux")]
-            "auto_window" | "linux_xdotool" => {
+            "auto_window" | "remote_desktop_window" | "linux_xdotool" => {
                 use wuwa_platform::linux::LinuxInputSink;
-                let wid = args
-                    .get("window_id")
-                    .and_then(Value::as_u64)
-                    .or_else(|| wuwa_platform::find_wuwa_window().map(|w| w.id));
+                let wid = args.get("window_id").and_then(Value::as_u64).or_else(|| {
+                    if sink_kind == "remote_desktop_window" {
+                        wuwa_platform::find_remote_desktop_window().map(|w| w.id)
+                    } else {
+                        wuwa_platform::find_wuwa_window().map(|w| w.id)
+                    }
+                });
                 match wid {
                     Some(id) => Ok(Arc::new(LinuxInputSink::new(id))),
                     None => Err("target window not found".into()),

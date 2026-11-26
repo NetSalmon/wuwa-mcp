@@ -1,0 +1,11 @@
+[package]
+name = "wuwa-combat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wuwa-io = { path = "../wuwa-io" }
+wuwa-vision = { path = "../wuwa-vision" }
+serde.workspace = true
+tracing.workspace = true

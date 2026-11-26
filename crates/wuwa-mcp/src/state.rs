@@ -1,5 +1,6 @@
 use std::sync::{Arc, RwLock};
 
+use wuwa_combat::CombatEngine;
 use wuwa_io::{
     Frame, FramePool, FrameSource, InputEvent, InputSink, IoError, Result, SinkCapabilities,
     SourceCapabilities, SourceKind, SourceMetadata,
@@ -42,9 +43,10 @@ pub struct AppState {
     pub source: RwLock<Arc<dyn FrameSource>>,
     pub sink: RwLock<Arc<dyn InputSink>>,
     pub mock_sink: Arc<MockInputSink>,
-    pub templates: TemplateRegistry,
+    pub templates: Arc<TemplateRegistry>,
     pub ocr: Arc<dyn OcrEngine>,
     pub hotkeys: HotkeyConfig,
+    pub combat: CombatEngine,
 }
 
 impl AppState {
@@ -52,10 +54,12 @@ impl AppState {
         let pool = FramePool::new(4);
         let mock_sink = Arc::new(MockInputSink::new(128));
 
-        let templates = TemplateRegistry::from_dir(&cfg.assets_dir, 32).unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "failed to index templates; using empty registry");
-            TemplateRegistry::empty()
-        });
+        let templates = Arc::new(
+            TemplateRegistry::from_dir(&cfg.assets_dir, 32).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "failed to index templates; using empty registry");
+                TemplateRegistry::empty()
+            }),
+        );
 
         let ocr: Arc<dyn OcrEngine> = match &cfg.tesseract_lang {
             Some(lang) => Arc::new(TesseractCliOcr::new(lang.clone())),
@@ -72,6 +76,7 @@ impl AppState {
             templates,
             ocr,
             hotkeys: cfg.hotkeys.clone(),
+            combat: CombatEngine::new(),
         }
     }
 
@@ -101,6 +106,8 @@ impl AppState {
             "win32_post_message" => "win32_post_message",
             "win32_send_input" => "win32_send_input",
             "linux_xdotool" => "linux_xdotool",
+            "linux_usb_hid_gadget" => "linux_usb_hid_gadget",
+            "remote_soft_link" => "remote_soft_link",
             "mock" => "mock",
             _ => "custom",
         };
@@ -116,24 +123,55 @@ fn select_initial_io(
     cfg: &ServerConfig,
     mock_sink: Arc<MockInputSink>,
 ) -> (Arc<dyn FrameSource>, Arc<dyn InputSink>) {
+    use wuwa_platform::dual::{NetworkStreamSource, RemoteSoftLinkSink, RemoteSoftLinkSource};
     use wuwa_platform::media::{FrameSequenceSource, ImageFileSource, VideoPipeSource};
+
+    if let Some(ref addr) = cfg.remote_addr
+        && let Ok(src) = RemoteSoftLinkSource::connect(addr)
+        && let Ok(sink) = RemoteSoftLinkSink::connect(addr)
+    {
+        return (Arc::new(src), Arc::new(sink));
+    }
+
+    let mut chosen_sink: Option<Arc<dyn InputSink>> = None;
+    #[cfg(target_os = "linux")]
+    if cfg.usb_hid {
+        chosen_sink = Some(Arc::new(wuwa_platform::linux::UsbHidGadgetSink::new(
+            &cfg.hid_kbd_path,
+            &cfg.hid_mouse_path,
+            true,
+        )));
+    }
+
+    #[cfg(target_os = "linux")]
+    if let Some(ref dev) = cfg.v4l2_device
+        && let Ok(src) = wuwa_platform::linux::V4l2CaptureSource::new(dev, 1920, 1080, 60)
+    {
+        return (Arc::new(src), chosen_sink.unwrap_or(mock_sink));
+    }
+
+    if let Some(ref url) = cfg.stream_url
+        && let Ok(src) = NetworkStreamSource::new(url, 1920, 1080)
+    {
+        return (Arc::new(src), chosen_sink.unwrap_or(mock_sink));
+    }
 
     if let Some(ref img) = cfg.image_path
         && let Ok(src) = ImageFileSource::new(img)
     {
-        return (Arc::new(src), mock_sink);
+        return (Arc::new(src), chosen_sink.unwrap_or(mock_sink));
     }
 
     if let Some(ref dir) = cfg.frames_dir
         && let Ok(src) = FrameSequenceSource::new(dir, true)
     {
-        return (Arc::new(src), mock_sink);
+        return (Arc::new(src), chosen_sink.unwrap_or(mock_sink));
     }
 
     if let Some(ref vid) = cfg.video_path
         && let Ok(src) = VideoPipeSource::new(vid, 1920, 1080)
     {
-        return (Arc::new(src), mock_sink);
+        return (Arc::new(src), chosen_sink.unwrap_or(mock_sink));
     }
 
     #[cfg(windows)]
@@ -168,5 +206,5 @@ fn select_initial_io(
         }
     }
 
-    (Arc::new(UnattachedSource), mock_sink)
+    (Arc::new(UnattachedSource), chosen_sink.unwrap_or(mock_sink))
 }

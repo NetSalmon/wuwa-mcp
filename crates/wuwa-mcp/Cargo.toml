@@ -8,6 +8,7 @@ license.workspace = true
 wuwa-io = { path = "../wuwa-io" }
 wuwa-platform = { path = "../wuwa-platform" }
 wuwa-vision = { path = "../wuwa-vision" }
+wuwa-combat = { path = "../wuwa-combat" }
 base64.workspace = true
 image.workspace = true
 serde.workspace = true

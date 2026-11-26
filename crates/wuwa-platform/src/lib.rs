@@ -7,6 +7,7 @@
 //! - **Cross-platform media & virtual**: [`ImageFileSource`], [`FrameSequenceSource`],
 //!   [`VideoPipeSource`], and [`MockInputSink`].
 
+pub mod dual;
 pub mod media;
 
 #[cfg(windows)]
@@ -93,4 +94,26 @@ pub fn find_wuwa_window() -> Option<WindowInfo> {
     {
         None
     }
+}
+
+/// Finds an open remote desktop client window (Moonlight, Parsec, RustDesk, VNC, RDP)
+/// for soft-link dual-machine control.
+pub fn find_remote_desktop_window() -> Option<WindowInfo> {
+    const HINTS: &[&str] = &[
+        "moonlight",
+        "parsec",
+        "rustdesk",
+        "vnc",
+        "remmina",
+        "xfreerdp",
+        "mstsc",
+        "远程桌面",
+    ];
+    list_windows(None).into_iter().find(|w| {
+        let title = w.title.to_ascii_lowercase();
+        let proc_name = w.process_name.to_ascii_lowercase();
+        HINTS
+            .iter()
+            .any(|h| title.contains(h) || proc_name.contains(h))
+    })
 }

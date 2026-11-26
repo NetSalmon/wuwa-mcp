@@ -71,6 +71,17 @@ pub struct ServerConfig {
     pub image_path: Option<PathBuf>,
     pub frames_dir: Option<PathBuf>,
     pub video_path: Option<PathBuf>,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub v4l2_device: Option<String>,
+    pub stream_url: Option<String>,
+    pub remote_addr: Option<String>,
+    pub daemon_addr: Option<String>,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub usb_hid: bool,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub hid_kbd_path: PathBuf,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub hid_mouse_path: PathBuf,
     pub tesseract_lang: Option<String>,
     #[cfg_attr(not(windows), allow(dead_code))]
     pub prefer_bitblt: bool,
@@ -87,6 +98,13 @@ impl ServerConfig {
         let mut image_path = None;
         let mut frames_dir = None;
         let mut video_path = None;
+        let mut v4l2_device = None;
+        let mut stream_url = None;
+        let mut remote_addr = None;
+        let mut daemon_addr = None;
+        let mut usb_hid = false;
+        let mut hid_kbd_path = PathBuf::from("/dev/hidg0");
+        let mut hid_mouse_path = PathBuf::from("/dev/hidg1");
         let mut tesseract_lang = std::env::var("WUWA_TESSERACT_LANG").ok();
         let mut prefer_bitblt = false;
         let mut prefer_send_input = false;
@@ -108,6 +126,31 @@ impl ServerConfig {
                 "--video" => {
                     video_path = args.next().map(PathBuf::from);
                 }
+                "--v4l2" => {
+                    v4l2_device = args.next();
+                }
+                "--stream" => {
+                    stream_url = args.next();
+                }
+                "--remote" => {
+                    remote_addr = args.next();
+                }
+                "--daemon" => {
+                    daemon_addr = args.next();
+                }
+                "--usb-hid" => {
+                    usb_hid = true;
+                }
+                "--hid-kbd" => {
+                    if let Some(v) = args.next() {
+                        hid_kbd_path = PathBuf::from(v);
+                    }
+                }
+                "--hid-mouse" => {
+                    if let Some(v) = args.next() {
+                        hid_mouse_path = PathBuf::from(v);
+                    }
+                }
                 "--tesseract-lang" => {
                     tesseract_lang = args.next();
                 }
@@ -126,6 +169,13 @@ impl ServerConfig {
             image_path,
             frames_dir,
             video_path,
+            v4l2_device,
+            stream_url,
+            remote_addr,
+            daemon_addr,
+            usb_hid,
+            hid_kbd_path,
+            hid_mouse_path,
             tesseract_lang,
             prefer_bitblt,
             prefer_send_input,

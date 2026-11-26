@@ -1,4 +1,5 @@
 mod config;
+mod daemon;
 mod protocol;
 mod state;
 mod tools;
@@ -26,6 +27,14 @@ async fn main() {
 
     let cfg = ServerConfig::from_args();
     let state = Arc::new(AppState::from_config(&cfg));
+
+    if let Some(ref bind_addr) = cfg.daemon_addr {
+        if let Err(e) = daemon::run_daemon(bind_addr, state) {
+            tracing::error!(error = %e, "daemon exited with error");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
